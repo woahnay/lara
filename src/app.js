@@ -617,6 +617,5 @@ DClient.prototype.login = function (...args) {
   if (!this._laraReg) { this._laraReg = true; startLara(this); }
   return origLogin.apply(this, args);
 };
-args);
 
 export default TitanBot;
