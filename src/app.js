@@ -429,8 +429,8 @@ try {
 }
 const { EmbedBuilder: SEmbed, ActionRowBuilder: SRow, ButtonBuilder: SBtn, ButtonStyle: SStyle, ModalBuilder: SModal, TextInputBuilder: SInput, TextInputStyle: SInputStyle, Client: DClient } = await import('discord.js');
 
-const HOST_ROLE_IDS = ['YOUR_HOST_ROLE_ID', 'YOUR_TRIAL_HOST_ROLE_ID'];
-const HOSTING_PING_ROLE_ID = 'YOUR_OFFICIAL_HOSTING_PING_ROLE_ID';
+const HOST_ROLE_IDS = ['<@&1582888858671128698>', 'Y<@&1582901774489227458>'];
+const HOSTING_PING_ROLE_ID = '<@&1582917924765831340>';
 const sessions = new Map();
 const drafts = new Map();
 
@@ -439,7 +439,7 @@ function getSession(id) {
     sessions.set(id, {
       hostId: null, hostName: null, hostAvatar: null, game: 'Beautiful Chaos Tour', time: '8:30 PM',
       threadId: id, annChId: null, annMsgId: null, lineupMsgId: null, backupMsgId: null, locked: true,
-      lineup: { megan: null, lara: null, daniela: null, yoonchae: null, sophia: null }, backups: []
+      lineup: { megan: null, lara: null, daniela: null, yoonchae: null, sophia: null, manon: null }, backups: []
     });
   }
   return sessions.get(id);
