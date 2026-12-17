@@ -605,8 +605,8 @@ function startLara(client) {
         const ch = await client.channels.fetch(d.annChId);
         const msg = await ch.messages.fetch(d.annMsgId);
         await msg.edit({ embeds: [buildAnnEmbed(d)] });
-      }
-    } catch (err) {
+      
+      } catch (err) {
       console.error('Lara error:', err);
     }
   });
@@ -616,6 +616,10 @@ const origLogin = DClient.prototype.login;
 DClient.prototype.login = function (...args) {
   if (!this._laraReg) { this._laraReg = true; startLara(this); }
   return origLogin.apply(this, args);
+};
+
+export default TitanBot;
+args);
 };
 
 export default TitanBot;
