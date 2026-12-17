@@ -498,108 +498,116 @@ function startLara(client) {
   client.once('ready', async () => {
     const cmdData = new SSlash().setName('announce').setDescription('Create a private hosting announcement').toJSON();
     for (const guild of client.guilds.cache.values()) {
-      await guild.commands.create(cmdData).catch(() => {});
+      await guild.commands.create(cmdData).catch((e) => console.error('Slash register error:', e));
     }
   });
 
-  client.on('interactionCreate', async (i) => {
-    if (i.isChatInputCommand() && i.commandName === 'announce') {
-      const isHost = HOST_ROLE_IDS.some(id => i.member.roles.cache.has(id)) || i.member.permissions.has('Administrator');
-      if (!isHost) return i.reply({ content: 'Only hosts can use this command!', ephemeral: true });
+  client.prependListener('interactionCreate', async (i) => {
+    try {
+      if (i.isChatInputCommand() && i.commandName === 'announce') {
+        const isHost = HOST_ROLE_IDS.some(id => i.member.roles.cache.has(id)) || i.member.permissions.has('Administrator');
+        if (!isHost) return i.reply({ content: 'Only hosts can use this command!', ephemeral: true });
 
-      drafts.set(i.user.id, {
-        hostId: i.user.id, hostName: i.user.username, hostAvatar: i.user.displayAvatarURL({ extension: 'png' }),
-        game: 'Beautiful Chaos Tour', six: true, timeDisplay: '8:30 PM', threadId: '', threadLink: '',
-        annChId: i.channel.id, annMsgId: null,
-        lineup: { megan: null, lara: null, manon: null, daniela: null, yoonchae: null, sophia: null }, backups: []
-      });
+        drafts.set(i.user.id, {
+          hostId: i.user.id, hostName: i.user.username, hostAvatar: i.user.displayAvatarURL({ extension: 'png' }),
+          game: 'Beautiful Chaos Tour', six: true, timeDisplay: '8:30 PM', threadId: '', threadLink: '',
+          annChId: i.channel.id, annMsgId: null,
+          lineup: { megan: null, lara: null, manon: null, daniela: null, yoonchae: null, sophia: null }, backups: []
+        });
 
-      return i.reply({
-        content: '**Private Setup** — tap below to create your hosting (only you can see this)',
-        components: [new SRow().addComponents(new SBtn().setCustomId('l_start').setLabel('Create Your Hosting').setStyle(SStyle.Primary))],
-        ephemeral: true
-      });
-    }
+        return await i.reply({
+          content: '**Private Setup** — tap below to create your hosting (only you can see this)',
+          components: [new SRow().addComponents(new SBtn().setCustomId('l_start').setLabel('Create Your Hosting').setStyle(SStyle.Primary))],
+          ephemeral: true
+        });
+      }
 
-    if (i.isButton() && i.customId === 'l_start') {
-      const d = drafts.get(i.user.id);
-      if (!d) return i.reply({ content: 'Run `/announce` again to start!', ephemeral: true });
-      return i.update({ content: '**Step 1:** What are you hosting?', components: gameMenuRow() });
-    }
+      if (i.isButton() && i.customId === 'l_start') {
+        const d = drafts.get(i.user.id);
+        if (!d) return i.reply({ content: 'Run `/announce` again to start!', ephemeral: true });
+        return await i.update({ content: '**Step 1:** What are you hosting?', components: gameMenuRow() });
+      }
 
-    if (i.isStringSelectMenu() && i.customId === 'l_game') {
-      const d = drafts.get(i.user.id);
-      if (!d) return;
-      d.game = i.values[0];
-      return i.update({
-        content: `**Game:** ${d.game}\n**Step 2:** Without or with Manon?`,
-        components: [new SRow().addComponents(
-          new SBtn().setCustomId('l_no_manon').setLabel('Without Manon (5)').setStyle(SStyle.Secondary),
-          new SBtn().setCustomId('l_with_manon').setLabel('With Manon (6)').setStyle(SStyle.Secondary)
-        )]
-      });
-    }
+      if (i.isStringSelectMenu() && i.customId === 'l_game') {
+        const d = drafts.get(i.user.id);
+        if (!d) return;
+        d.game = i.values[0];
+        return await i.update({
+          content: `**Game:** ${d.game}\n**Step 2:** Without or with Manon?`,
+          components: [new SRow().addComponents(
+            new SBtn().setCustomId('l_no_manon').setLabel('Without Manon (5)').setStyle(SStyle.Secondary),
+            new SBtn().setCustomId('l_with_manon').setLabel('With Manon (6)').setStyle(SStyle.Secondary)
+          )]
+        });
+      }
 
-    if (i.isButton() && (i.customId === 'l_no_manon' || i.customId === 'l_with_manon')) {
-      const d = drafts.get(i.user.id);
-      if (!d) return;
-      d.six = (i.customId === 'l_with_manon');
-      const modal = new SModal().setCustomId('l_modal').setTitle('Time & Hosting Thread');
-      modal.addComponents(
-        new SRow().addComponents(new SInput().setCustomId('f_time').setLabel('What time? (e.g. 8:30 PM EST)').setStyle(SInputStyle.Short).setRequired(true)),
-        new SRow().addComponents(new SInput().setCustomId('f_link').setLabel('Paste your thread link or thread ID').setStyle(SInputStyle.Short).setRequired(true))
-      );
-      return i.showModal(modal);
-    }
+      if (i.isButton() && (i.customId === 'l_no_manon' || i.customId === 'l_with_manon')) {
+        const d = drafts.get(i.user.id);
+        if (!d) return;
+        d.six = (i.customId === 'l_with_manon');
+        const modal = new SModal().setCustomId('l_modal').setTitle('Time & Hosting Thread');
+        modal.addComponents(
+          new SRow().addComponents(new SInput().setCustomId('f_time').setLabel('What time? (e.g. 8:30 PM EST)').setStyle(SInputStyle.Short).setRequired(true)),
+          new SRow().addComponents(new SInput().setCustomId('f_link').setLabel('Paste your thread link or thread ID').setStyle(SInputStyle.Short).setRequired(true))
+        );
+        return await i.showModal(modal);
+      }
 
-    if (i.isModalSubmit() && i.customId === 'l_modal') {
-      const d = drafts.get(i.user.id);
-      if (!d) return;
-      d.timeDisplay = toDiscordTime(i.fields.getTextInputValue('f_time'));
-      const rawLink = i.fields.getTextInputValue('f_link').trim();
-      const idMatch = rawLink.match(/(\d{17,20})(?:\/)?$/);
-      d.threadId = idMatch ? idMatch[1] : rawLink.replace(/[<#>]/g, '');
-      d.threadLink = rawLink.startsWith('http') ? rawLink : `<#${d.threadId}>`;
+      if (i.isModalSubmit() && i.customId === 'l_modal') {
+        const d = drafts.get(i.user.id);
+        if (!d) return;
+        d.timeDisplay = toDiscordTime(i.fields.getTextInputValue('f_time'));
+        const rawLink = i.fields.getTextInputValue('f_link').trim();
+        const idMatch = rawLink.match(/(\d{17,20})(?:\/)?$/);
+        d.threadId = idMatch ? idMatch[1] : rawLink.replace(/[<#>]/g, '');
+        d.threadLink = rawLink.startsWith('http') ? rawLink : `<#${d.threadId}>`;
 
-      return i.update({
-        content: '**Preview** (Only you can see this)',
-        embeds: [buildAnnEmbed(d)],
-        components: [new SRow().addComponents(
-          new SBtn().setCustomId('l_change').setLabel('Change').setStyle(SStyle.Secondary),
-          new SBtn().setCustomId('l_done').setLabel('Done').setStyle(SStyle.Success)
-        )]
-      });
-    }
+        return await i.update({
+          content: '**Preview** (Only you can see this)',
+          embeds: [buildAnnEmbed(d)],
+          components: [new SRow().addComponents(
+            new SBtn().setCustomId('l_change').setLabel('Change').setStyle(SStyle.Secondary),
+            new SBtn().setCustomId('l_done').setLabel('Done').setStyle(SStyle.Success)
+          )]
+        });
+      }
 
-    if (i.isButton() && i.customId === 'l_change') {
-      return i.update({ content: '**Step 1:** What are you hosting?', embeds: [], components: gameMenuRow() });
-    }
+      if (i.isButton() && i.customId === 'l_change') {
+        return await i.update({ content: '**Step 1:** What are you hosting?', embeds: [], components: gameMenuRow() });
+      }
 
-    if (i.isButton() && i.customId === 'l_done') {
-      const d = drafts.get(i.user.id);
-      if (!d) return;
-      const sent = await i.channel.send({
-        content: `# KATSEYE OFFICIAL HOSTING SESSION <:icon:1486650430766448781>\n<@&${HOSTING_PING_ROLE_ID}>`,
-        embeds: [buildAnnEmbed(d)]
-      });
-      d.annMsgId = sent.id;
-      if (d.threadId) sessions.set(d.threadId, d);
-      return i.update({ content: '✅ **Hosting posted!** It will update automatically as roles are claimed.', embeds: [], components: [] });
-    }
+      if (i.isButton() && i.customId === 'l_done') {
+        const d = drafts.get(i.user.id);
+        if (!d) return;
+        const sent = await i.channel.send({
+          content: `# KATSEYE OFFICIAL HOSTING SESSION <:icon:1486650430766448781>\n<@&${HOSTING_PING_ROLE_ID}>`,
+          embeds: [buildAnnEmbed(d)]
+        });
+        d.annMsgId = sent.id;
+        if (d.threadId) sessions.set(d.threadId, d);
+        return await i.update({ content: '✅ **Hosting posted!** It will update automatically as roles are claimed.', embeds: [], components: [] });
+      }
 
-    if (!i.isButton()) return;
-    if (i.customId === 'claim_backup_btn') {
-      const d = sessions.get(i.channel.id);
-      if (!d || d.backups.length >= 3 || d.backups.includes(i.user.id) || Object.values(d.lineup).includes(i.user.id)) return;
-      d.backups.push(i.user.id);
-      try { const ch = await client.channels.fetch(d.annChId); const m = await ch.messages.fetch(d.annMsgId); await m.edit({ embeds: [buildAnnEmbed(d)] }); } catch (e) {}
-    }
-    if (i.customId.startsWith('claim_')) {
-      const d = sessions.get(i.channel.id);
-      const m = i.customId.slice(6);
-      if (!d || !(m in d.lineup) || d.lineup[m] || Object.values(d.lineup).includes(i.user.id)) return;
-      d.lineup[m] = i.user.id;
-      try { const ch = await client.channels.fetch(d.annChId); const msg = await ch.messages.fetch(d.annMsgId); await msg.edit({ embeds: [buildAnnEmbed(d)] }); } catch (e) {}
+      if (!i.isButton()) return;
+      if (i.customId === 'claim_backup_btn') {
+        const d = sessions.get(i.channel.id);
+        if (!d || d.backups.length >= 3 || d.backups.includes(i.user.id) || Object.values(d.lineup).includes(i.user.id)) return;
+        d.backups.push(i.user.id);
+        const ch = await client.channels.fetch(d.annChId);
+        const m = await ch.messages.fetch(d.annMsgId);
+        await m.edit({ embeds: [buildAnnEmbed(d)] });
+      }
+      if (i.customId.startsWith('claim_')) {
+        const d = sessions.get(i.channel.id);
+        const m = i.customId.slice(6);
+        if (!d || !(m in d.lineup) || d.lineup[m] || Object.values(d.lineup).includes(i.user.id)) return;
+        d.lineup[m] = i.user.id;
+        const ch = await client.channels.fetch(d.annChId);
+        const msg = await ch.messages.fetch(d.annMsgId);
+        await msg.edit({ embeds: [buildAnnEmbed(d)] });
+      }
+    } catch (err) {
+      console.error('Lara error:', err);
     }
   });
 }
@@ -609,5 +617,6 @@ DClient.prototype.login = function (...args) {
   if (!this._laraReg) { this._laraReg = true; startLara(this); }
   return origLogin.apply(this, args);
 };
+args);
 
 export default TitanBot;
