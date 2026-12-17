@@ -427,5 +427,202 @@ try {
   logger.error('Fatal error during bot startup:', error);
   process.exit(1);
 }
+const { EmbedBuilder: SEmbed, ActionRowBuilder: SRow, ButtonBuilder: SBtn, ButtonStyle: SStyle, ModalBuilder: SModal, TextInputBuilder: SInput, TextInputStyle: SInputStyle, Client: DClient } = await import('discord.js');
+
+const HOST_ROLE_IDS = ['YOUR_HOST_ROLE_ID', 'YOUR_TRIAL_HOST_ROLE_ID'];
+const HOSTING_PING_ROLE_ID = 'YOUR_OFFICIAL_HOSTING_PING_ROLE_ID';
+const sessions = new Map();
+const drafts = new Map();
+
+function getSession(id) {
+  if (!sessions.has(id)) {
+    sessions.set(id, {
+      hostId: null, hostName: null, hostAvatar: null, game: 'Beautiful Chaos Tour', time: '8:30 PM',
+      threadId: id, annChId: null, annMsgId: null, lineupMsgId: null, backupMsgId: null, locked: true,
+      lineup: { megan: null, lara: null, daniela: null, yoonchae: null, sophia: null }, backups: []
+    });
+  }
+  return sessions.get(id);
+}
+
+function buildAnnEmbed(d) {
+  const f = (u) => u ? `<@${u}>` : 'open';
+  const desc = [
+    `**GAME:** ${d.game} <:icon:1486650430766448781>`,
+    `**TIME:** ${d.time}`,
+    `**HOST:** <@${d.hostId}>`,
+    '',
+    `claim a role here! <#${d.threadId}>`,
+    '',
+    '**MEMBERS**',
+    `<:megan:1486650531131818097> megan: ${f(d.lineup.megan)}`,
+    `<:lara:1486650462760341546> lara: ${f(d.lineup.lara)}`,
+    `<:daniela:1486650430766448781> daniela: ${f(d.lineup.daniela)}`,
+    `<:yoonchae:1486650602368008313> yoonchae: ${f(d.lineup.yoonchae)}`,
+    `<:sophia:1577857511698870934> sophia: ${f(d.lineup.sophia)}`,
+    '',
+    '**BACKUPS**',
+    f(d.backups[0]), f(d.backups[1]), f(d.backups[2]), f(d.backups[3]), f(d.backups[4]),
+    '',
+    '**RULES**',
+    '1. DO NOT OPEN THE ANIMATION PANEL LET ALONE PUT YOUR NAME IN IT! IT WILL BREAK AUTO TECH!',
+    "2. don't leave during the show unless you actually have to",
+    '3. be nice and respectful to everyone',
+    '4. have general knowledge of the show (lyrics, emotes, etc.)',
+    '5. ONLY THE HOST has permission to use auto tech. DO NOT TOUCH THE AUTO TECH PANEL.'
+  ].join('\n');
+  return new SEmbed().setAuthor({ name: d.hostName, iconURL: d.hostAvatar }).setThumbnail(d.hostAvatar).setDescription(desc).setColor('#8b6b4a');
+}
+
+function buildRows(d) {
+  const b = (n, k) => new SBtn().setCustomId('s_' + k).setLabel(d.lineup[k] ? n + ' ✓' : n).setStyle(SStyle.Secondary).setDisabled(d.locked || !!d.lineup[k]);
+  return [
+    new SRow().addComponents(b('Megan', 'megan'), b('Lara', 'lara'), b('Daniela', 'daniela')),
+    new SRow().addComponents(b('Yoonchae', 'yoonchae'), b('Sophia', 'sophia'))
+  ];
+}
+
+function buildBackup(d) {
+  const full = d.backups.length >= 5;
+  return [new SRow().addComponents(new SBtn().setCustomId('s_backup').setLabel(full ? 'BACKUP FULL (5/5)' : `BACKUP (${d.backups.length}/5)`).setStyle(SStyle.Secondary).setDisabled(d.locked || full))];
+}
+
+function previewControls(posted) {
+  return [new SRow().addComponents(
+    new SBtn().setCustomId('s_edit_modal').setLabel('Edit Details').setStyle(SStyle.Secondary),
+    new SBtn().setCustomId('s_send_ann').setLabel(posted ? 'Update Live Post' : 'Send Announcement').setStyle(SStyle.Success)
+  )];
+}
+
+async function updateAnn(client, d) {
+  if (!d.annChId || !d.annMsgId) return;
+  try {
+    const ch = await client.channels.fetch(d.annChId);
+    const msg = await ch.messages.fetch(d.annMsgId);
+    await msg.edit({ embeds: [buildAnnEmbed(d)] });
+  } catch (e) {}
+}
+
+async function setLock(ch, d, lock) {
+  d.locked = lock;
+  if (ch.isThread()) try { await ch.setLocked(lock); } catch (e) {}
+  if (d.lineupMsgId) try { const m = await ch.messages.fetch(d.lineupMsgId); await m.edit({ components: buildRows(d) }); } catch (e) {}
+  if (d.backupMsgId) try { const b = await ch.messages.fetch(d.backupMsgId); await b.edit({ components: buildBackup(d) }); } catch (e) {}
+}
+
+function startSystem(client) {
+  client.on('messageCreate', async (msg) => {
+    if (msg.author.bot || !msg.guild) return;
+    const cmd = msg.content.trim().split(' ')[0].toLowerCase();
+    if (!['!announce', '!startlineup', '!startbackup', '!open', '!close'].includes(cmd)) return;
+    if (!HOST_ROLE_IDS.some(id => msg.member.roles.cache.has(id)) && !msg.member.permissions.has('Administrator')) return;
+    await msg.delete().catch(() => {});
+
+    if (cmd === '!announce') {
+      const p = msg.content.slice(9).trim().split('|').map(s => s.trim());
+      const tid = (p[0] || '').replace(/[<#>]/g, '') || msg.channel.id;
+      const d = getSession(tid);
+      Object.assign(d, { hostId: msg.author.id, hostName: msg.author.username, hostAvatar: msg.author.displayAvatarURL({ extension: 'png' }), game: p[1] || d.game, time: p[2] || d.time, threadId: tid, annChId: msg.channel.id });
+      drafts.set(msg.author.id, tid);
+      const sent = await msg.channel.send({ content: `<@${msg.author.id}>`, embeds: [new SEmbed().setDescription('**Private Setup Ready** — tap below to preview & edit (only visible to you)')], components: [new SRow().addComponents(new SBtn().setCustomId('s_open_preview').setLabel('Open Private Preview').setStyle(SStyle.Primary))] });
+      setTimeout(() => sent.delete().catch(() => {}), 30000);
+      return;
+    }
+
+    const d = getSession(msg.channel.id);
+    if (!d.hostId) Object.assign(d, { hostId: msg.author.id, hostName: msg.author.username, hostAvatar: msg.author.displayAvatarURL({ extension: 'png' }) });
+    if (cmd === '!open') return setLock(msg.channel, d, false);
+    if (cmd === '!close') return setLock(msg.channel, d, true);
+    if (cmd === '!startlineup') {
+      d.lineup = { megan: null, lara: null, daniela: null, yoonchae: null, sophia: null };
+      const sent = await msg.channel.send({ embeds: [new SEmbed().setTitle('CLAIM YOUR ROLE BELOW').setDescription('click a button below to claim a member! each button can only be clicked once, so choose wisely').setImage('YOUR_LINEUP_IMAGE_URL').setColor('#2b2d31')], components: buildRows(d) });
+      d.lineupMsgId = sent.id;
+      return setLock(msg.channel, d, true);
+    }
+    if (cmd === '!startbackup') {
+      d.backups = [];
+      const sent = await msg.channel.send({ embeds: [new SEmbed().setTitle('CLAIM BACKUPS HERE').setDescription("didn't get a role in the member claiming? try for a backup spot!").setImage('YOUR_BACKUP_IMAGE_URL').setColor('#2b2d31')], components: buildBackup(d) });
+      d.backupMsgId = sent.id;
+      return setLock(msg.channel, d, true);
+    }
+  });
+
+  client.on('messageReactionAdd', async (r, u) => {
+    if (!u.bot && sessions.get(r.message.channel.id)?.locked) try { await r.users.remove(u.id); } catch (e) {}
+  });
+
+  client.on('interactionCreate', async (i) => {
+    if (i.isModalSubmit() && i.customId === 's_modal_save') {
+      const oldTid = drafts.get(i.user.id) || i.channel.id;
+      const newTid = i.fields.getTextInputValue('f_thread').replace(/[<#>]/g, '').trim() || oldTid;
+      const d = getSession(newTid);
+      const old = sessions.get(oldTid);
+      if (old && oldTid !== newTid) Object.assign(d, old, { threadId: newTid });
+      d.game = i.fields.getTextInputValue('f_game').trim() || d.game;
+      d.time = i.fields.getTextInputValue('f_time').trim() || d.time;
+      d.threadId = newTid;
+      drafts.set(i.user.id, newTid);
+      await updateAnn(client, d);
+      return i.update({ content: '**Private Preview** (Only you can see this)', embeds: [buildAnnEmbed(d)], components: previewControls(!!d.annMsgId) });
+    }
+
+    if (!i.isButton() || !i.customId.startsWith('s_')) return;
+
+    if (i.customId === 's_open_preview') {
+      const tid = drafts.get(i.user.id) || i.channel.id;
+      const d = getSession(tid);
+      if (i.user.id !== d.hostId) return i.reply({ content: 'Only the host who started this can preview it!', ephemeral: true });
+      await i.message.delete().catch(() => {});
+      return i.reply({ content: '**Private Preview** (Only you can see this)', embeds: [buildAnnEmbed(d)], components: previewControls(!!d.annMsgId), ephemeral: true });
+    }
+
+    if (i.customId === 's_edit_modal') {
+      const d = getSession(drafts.get(i.user.id) || i.channel.id);
+      const modal = new SModal().setCustomId('s_modal_save').setTitle('Edit Hosting Announcement');
+      modal.addComponents(
+        new SRow().addComponents(new SInput().setCustomId('f_game').setLabel('Game Name').setStyle(SInputStyle.Short).setValue(d.game)),
+        new SRow().addComponents(new SInput().setCustomId('f_time').setLabel('Time').setStyle(SInputStyle.Short).setValue(d.time)),
+        new SRow().addComponents(new SInput().setCustomId('f_thread').setLabel('Thread Channel ID (for claim link)').setStyle(SInputStyle.Short).setValue(d.threadId))
+      );
+      return i.showModal(modal);
+    }
+
+    if (i.customId === 's_send_ann') {
+      const d = getSession(drafts.get(i.user.id) || i.channel.id);
+      if (d.annMsgId) {
+        await updateAnn(client, d);
+        return i.update({ content: '✅ **Live announcement updated!**', embeds: [buildAnnEmbed(d)], components: previewControls(true) });
+      }
+      const sent = await i.channel.send({ content: `# KATSEYE OFFICIAL HOSTING SESSION <:icon:1486650430766448781>\n<@&${HOSTING_PING_ROLE_ID}>`, embeds: [buildAnnEmbed(d)] });
+      d.annChId = i.channel.id;
+      d.annMsgId = sent.id;
+      return i.update({ content: '✅ **Announcement posted!** You can still click **Edit Details** here anytime to update it privately.', embeds: [buildAnnEmbed(d)], components: previewControls(true) });
+    }
+
+    const d = getSession(i.channel.id);
+    if (d.locked) return i.reply({ content: 'claiming is currently closed!', ephemeral: true });
+    if (i.customId === 's_backup') {
+      if (d.backups.length >= 5) return i.reply({ content: 'backups are full!', ephemeral: true });
+      if (d.backups.includes(i.user.id) || Object.values(d.lineup).includes(i.user.id)) return i.reply({ content: 'you already claimed a spot!', ephemeral: true });
+      await i.reply({ content: 'your claim is processing', ephemeral: true });
+      d.backups.push(i.user.id);
+      await i.message.edit({ components: buildBackup(d) });
+return updateAnn(client, d);
+}
+const m = i.customId.slice(2);
+if (!(m in d.lineup)) return;
+if (Object.values(d.lineup).includes(i.user.id)) return i.reply({ content: 'you already claimed a member!', ephemeral: true });
+if (d.lineup[m]) return i.reply({ content: 'this member is already claimed!', ephemeral: true });
+d.lineup[m] = i.user.id;
+await i.reply({ content: 'your claim is processing', ephemeral: true });
+await i.message.edit({ components: buildRows(d) });
+return updateAnn(client, d);
+});
+}
+const origLogin = DClient.prototype.login;
+DClient.prototype.login = function (...args) {
+if (!this._sesReg) { this._sesReg = true; startSystem(this); }
+return origLogin.apply(this, args);
+};
 
 export default TitanBot;
