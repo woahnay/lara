@@ -619,7 +619,3 @@ DClient.prototype.login = function (...args) {
 };
 
 export default TitanBot;
-args);
-};
-
-export default TitanBot;
