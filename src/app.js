@@ -605,6 +605,7 @@ function startLara(client) {
         const ch = await client.channels.fetch(d.annChId);
         const msg = await ch.messages.fetch(d.annMsgId);
         await msg.edit({ embeds: [buildAnnEmbed(d)] });
+      }
       
       } catch (err) {
       console.error('Lara error:', err);
