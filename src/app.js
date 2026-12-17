@@ -430,7 +430,7 @@ try {
 const { EmbedBuilder: SEmbed, ActionRowBuilder: SRow, ButtonBuilder: SBtn, ButtonStyle: SStyle, StringSelectMenuBuilder: SMenu, ModalBuilder: SModal, TextInputBuilder: SInput, TextInputStyle: SInputStyle, SlashCommandBuilder: SSlash, Client: DClient } = await import('discord.js');
 
 const HOST_ROLE_IDS = ['<@&1582888858671128698>', '<@&1582901774489227458>'];
-const HOSTING_PING_ROLE_ID = '<@&1582917924765831340>';
+const HOSTING_PING_ROLE_ID = '1582917924765831340';
 const sessions = new Map();
 const drafts = new Map();
 
