@@ -429,7 +429,7 @@ try {
 }
 const { EmbedBuilder: SEmbed, ActionRowBuilder: SRow, ButtonBuilder: SBtn, ButtonStyle: SStyle, ModalBuilder: SModal, TextInputBuilder: SInput, TextInputStyle: SInputStyle, Client: DClient } = await import('discord.js');
 
-const HOST_ROLE_IDS = ['<@&1582888858671128698>', 'Y<@&1582901774489227458>'];
+const HOST_ROLE_IDS = ['<@&1582888858671128698>', '<@&1582901774489227458>'];
 const HOSTING_PING_ROLE_ID = '<@&1582917924765831340>';
 const sessions = new Map();
 const drafts = new Map();
@@ -448,18 +448,18 @@ function getSession(id) {
 function buildAnnEmbed(d) {
   const f = (u) => u ? `<@${u}>` : 'open';
   const desc = [
-    `**GAME:** ${d.game} <:icon:1486650430766448781>`,
+    `**GAME:** ${d.game} `,
     `**TIME:** ${d.time}`,
     `**HOST:** <@${d.hostId}>`,
     '',
     `claim a role here! <#${d.threadId}>`,
     '',
     '**MEMBERS**',
-    `<:megan:1486650531131818097> megan: ${f(d.lineup.megan)}`,
-    `<:lara:1486650462760341546> lara: ${f(d.lineup.lara)}`,
-    `<:daniela:1486650430766448781> daniela: ${f(d.lineup.daniela)}`,
-    `<:yoonchae:1486650602368008313> yoonchae: ${f(d.lineup.yoonchae)}`,
-    `<:sophia:1577857511698870934> sophia: ${f(d.lineup.sophia)}`,
+    `<:megan_dream_charm:1582942017980465152> megan: ${f(d.lineup.megan)}`,
+    `<:lara_dream_charm:1582942005821054976> lara: ${f(d.lineup.lara)}`,
+    `<:daniela_dream_charm:1582941987819233320> daniela: ${f(d.lineup.daniela)}`,
+    `<:yoonchae_dream_charm:1582942033625219132> yoonchae: ${f(d.lineup.yoonchae)}`,
+    `<:sophia_dream_charm:1582941969301373048> sophia: ${f(d.lineup.sophia)}`,
     '',
     '**BACKUPS**',
     f(d.backups[0]), f(d.backups[1]), f(d.backups[2]), f(d.backups[3]), f(d.backups[4]),
